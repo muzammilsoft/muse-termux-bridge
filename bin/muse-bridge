@@ -1,0 +1,34 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Muse Termux Bridge - one command per session
+STATE="$HOME/.muse-bridge"; mkdir -p "$STATE"
+TIMEOUT_MIN=30
+case "$1" in
+  stop)
+    tmux kill-session -t muse 2>/dev/null
+    pkill -f "sshd" 2>/dev/null || kill $(cat "$STATE/sshd.pid" 2>/dev/null) 2>/dev/null
+    rm -f "$STATE/active"
+    echo "Muse Bridge stopped. SSH server closed, session revoked."
+    exit 0;;
+  status)
+    tmux has-session -t muse 2>/dev/null && echo "session muse: running" || echo "session muse: stopped"
+    [ -f "$STATE/active" ] && echo "bridge: active since $(cat $STATE/active)" || echo "bridge: inactive"
+    exit 0;;
+  --timeout) TIMEOUT_MIN="${2:-30}";;
+esac
+# start sshd if not running
+if ! pgrep -x sshd >/dev/null 2>&1; then sshd; fi
+date > "$STATE/active"; touch "$STATE/inbox.log" "$STATE/activity"
+# idle watcher: closes bridge after TIMEOUT_MIN without activity file updates
+if [ "$TIMEOUT_MIN" != "0" ]; then
+  ( while [ -f "$STATE/active" ]; do
+      sleep 60
+      last=$(stat -c %Y "$STATE/activity" 2>/dev/null || echo 0); now=$(date +%s)
+      if [ $((now-last)) -ge $((TIMEOUT_MIN*60)) ]; then
+        tmux kill-session -t muse 2>/dev/null; pkill -f sshd 2>/dev/null; rm -f "$STATE/active"; break
+      fi
+    done ) >/dev/null 2>&1 &
+fi
+echo "Muse Bridge ready. Idle timeout: ${TIMEOUT_MIN} min. Stop: muse-bridge stop"
+echo "Tell your agent: connect via Tailscale SSH, tmux session muse. Talk: muse-say \"...\""
+# shared live session
+if tmux has-session -t muse 2>/dev/null; then tmux attach -t muse; else tmux new -s muse; fi
