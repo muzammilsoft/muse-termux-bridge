@@ -1,0 +1,6 @@
+#!/data/data/com.termux/files/usr/bin/bash
+STATE="$HOME/.muse-bridge"; mkdir -p "$STATE"
+if [ -z "$*" ]; then echo "Usage: muse-say \"your message\""; exit 1; fi
+printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$STATE/inbox.log"
+touch "$STATE/activity"
+echo "Sent to your agent inbox. It reads new messages while listening."
